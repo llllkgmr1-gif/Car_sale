@@ -4,12 +4,103 @@ using System.Data;
 using System.Data.SqlClient;
 using System.Windows.Forms;
 using Car_sale.Forms.Model;
+using Car_sale.Model;
 
 namespace Car_sale.service
 {
     public class OrderService
     {
         clsGlobal global = new clsGlobal();
+
+        public int SaveOrder(Order order, Customer customer, List<OrderItem> items)
+        {
+            if (items == null || items.Count == 0)
+                throw new InvalidOperationException("Cart is empty.");
+
+            using (SqlConnection connection = new clsGlobal().connection())
+            using (SqlTransaction transaction = connection.BeginTransaction())
+            {
+                try
+                {
+                    if (customer != null)
+                    {
+                        using (SqlCommand cmd = Procedure("sales.Customer_Insert", connection, transaction))
+                        {
+                            cmd.Parameters.Add("@first_name", SqlDbType.VarChar, 50).Value = customer.FirstName;
+                            cmd.Parameters.Add("@last_name", SqlDbType.VarChar, 50).Value = customer.LastName;
+                            cmd.Parameters.Add("@phone", SqlDbType.VarChar, 25).Value = DbText(customer.Phone);
+                            cmd.Parameters.Add("@email", SqlDbType.VarChar, 100).Value = DbText(customer.Email);
+                            cmd.Parameters.Add("@city", SqlDbType.VarChar, 50).Value = DbText(customer.City);
+                            order.CustomerId = ReadId(cmd);
+                        }
+                    }
+
+                    int orderId;
+                    using (SqlCommand cmd = Procedure("sales.Order_Insert", connection, transaction))
+                    {
+                        cmd.Parameters.Add("@customer_id", SqlDbType.Int).Value = order.CustomerId;
+                        cmd.Parameters.Add("@order_status", SqlDbType.VarChar, 20).Value = order.OrderStatus;
+                        cmd.Parameters.Add("@order_date", SqlDbType.Date).Value = order.OrderDate;
+                        cmd.Parameters.Add("@staff_id", SqlDbType.Int).Value = order.StaffId;
+                        cmd.Parameters.Add("@store_id", SqlDbType.Int).Value = order.StoreId;
+                        orderId = ReadId(cmd);
+                    }
+
+                    int itemId = 0;
+                    foreach (OrderItem item in items)
+                    {
+                        if (item.VehicleId <= 0 || item.quantity != 1)
+                            throw new InvalidOperationException("Each vehicle must have quantity 1.");
+
+                        new VehicleService().MarkSold(connection, transaction, item.VehicleId, order.StoreId);
+                        new StockService().DecreaseForVehicle(connection, transaction, item.quantity, item.VehicleId, order.StoreId);
+
+                        using (SqlCommand cmd = Procedure("sales.OrderItem_Insert", connection, transaction))
+                        {
+                            cmd.Parameters.Add("@order_item_id", SqlDbType.Int).Value = ++itemId;
+                            cmd.Parameters.Add("@order_id", SqlDbType.Int).Value = orderId;
+                            cmd.Parameters.Add("@vehicle_id", SqlDbType.Int).Value = item.VehicleId;
+                            cmd.Parameters.Add("@quantity", SqlDbType.Int).Value = item.quantity;
+                            SqlParameter price = cmd.Parameters.Add("@list_price", SqlDbType.Decimal);
+                            price.Precision = 12;
+                            price.Scale = 2;
+                            price.Value = item.ListPrice;
+                            SqlParameter discount = cmd.Parameters.Add("@discount", SqlDbType.Decimal);
+                            discount.Precision = 12;
+                            discount.Scale = 2;
+                            discount.Value = item.discount;
+                            cmd.ExecuteNonQuery();
+                        }
+                    }
+                    transaction.Commit();
+                    return orderId;
+                }
+                catch
+                {
+                    if (transaction.Connection != null)
+                        transaction.Rollback();
+                    throw;
+                }
+            }
+        }
+
+        private static SqlCommand Procedure(string name, SqlConnection connection, SqlTransaction transaction)
+        {
+            return new SqlCommand(name, connection, transaction) { CommandType = CommandType.StoredProcedure };
+        }
+
+        private static object DbText(string value)
+        {
+            return string.IsNullOrWhiteSpace(value) ? (object)DBNull.Value : value;
+        }
+
+        private static int ReadId(SqlCommand command)
+        {
+            object value = command.ExecuteScalar();
+            if (value == null || value == DBNull.Value || Convert.ToInt32(value) <= 0)
+                throw new InvalidOperationException(command.CommandText + " must return the inserted ID.");
+            return Convert.ToInt32(value);
+        }
 
         public List<Order> GetAllOrder()
         {

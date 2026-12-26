@@ -4,6 +4,7 @@
     {
         public int VehicleID { get; set; }
         public int ProductID { get; set; }
+        public string ProductName { get; set; }
         public int SupplierID { get; set; }
         public int StoreID { get; set; }
         public string Vin { get; set; }

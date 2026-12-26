@@ -8,7 +8,6 @@ D:\Personal appication\C#\Car_sale\Car_sale\bin\Debug\Car_sale.exe
 D:\Personal appication\C#\Car_sale\Car_sale\bin\Debug\Car_sale.pdb
 D:\Personal appication\C#\Car_sale\Car_sale\obj\Debug\Car_sale.exe
 D:\Personal appication\C#\Car_sale\Car_sale\obj\Debug\Car_sale.pdb
-D:\Personal appication\C#\Car_sale\Car_sale\obj\Debug\Car_sale.exe.config
 D:\Personal appication\C#\Car_sale\Car_sale\obj\Debug\Car_sale.Forms.Mainform.resources
 D:\Personal appication\C#\Car_sale\Car_sale\obj\Debug\Car_sale.Forms.BrandForm.resources
 D:\Personal appication\C#\Car_sale\Car_sale\obj\Debug\Car_sale.Forms.CategoryForm.resources
@@ -19,4 +18,3 @@ D:\Personal appication\C#\Car_sale\Car_sale\obj\Debug\Car_sale.Stockform.resourc
 D:\Personal appication\C#\Car_sale\Car_sale\obj\Debug\Car_sale.Forms.VehicleForm.resources
 D:\Personal appication\C#\Car_sale\Car_sale\obj\Debug\Car_sale.Forms.OrderForm.resources
 D:\Personal appication\C#\Car_sale\Car_sale\obj\Debug\Car_sale.Forms.CustomerForm.resources
-D:\Personal appication\C#\Car_sale\Car_sale\obj\Debug\Car_sale.csprojResolveAssemblyReference.cache

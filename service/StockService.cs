@@ -8,6 +8,18 @@ namespace Car_sale.service
 {
     public class StockService
     {
+        public void DecreaseForVehicle(SqlConnection connection, SqlTransaction transaction,
+            int quantity, int vehicleId, int storeId)
+        {
+            using (SqlCommand command = new SqlCommand("production.Stock_UpdateStock", connection, transaction))
+            {
+                command.CommandType = CommandType.StoredProcedure;
+                command.Parameters.Add("@quantity", SqlDbType.Int).Value = quantity;
+                command.Parameters.Add("@vehicle_id", SqlDbType.Int).Value = vehicleId;
+                command.Parameters.Add("@store_id", SqlDbType.Int).Value = storeId;
+                command.ExecuteNonQuery();
+            }
+        }
         private const string ConnectionString = @"Server=localhost;Database=CarSale;Trusted_Connection=True;";
 
         public DataTable GetAllStock()

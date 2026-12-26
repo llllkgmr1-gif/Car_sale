@@ -14,6 +14,9 @@ namespace Car_sale.Forms
         {
             InitializeComponent();
 
+            txtStatus.DropDownStyle = ComboBoxStyle.DropDownList;
+            txtStatus.Items.AddRange(new object[] { "Available", "Unavailable" });
+            txtStatus.SelectedIndex = 0;
             txtVehicleId.ReadOnly = true;
             numPurchasePrice.Maximum = 100000000m;
             numPurchasePrice.DecimalPlaces = 2;
@@ -67,7 +70,7 @@ namespace Car_sale.Forms
             txtVin.Clear();
             txtEngineNumber.Clear();
             txtColor.Clear();
-            txtStatus.Clear();
+            txtStatus.SelectedIndex = 0;
             numPurchasePrice.Value = 0;
 
             if (cboProduct.Items.Count > 0) cboProduct.SelectedIndex = 0;
@@ -79,6 +82,9 @@ namespace Car_sale.Forms
 
         private Vehicle ReadFormData(bool includeId)
         {
+            if (txtStatus.SelectedItem == null)
+                throw new InvalidOperationException("Please select a vehicle status.");
+
             Vehicle v = new Vehicle
             {
                 ProductID = Convert.ToInt32(cboProduct.SelectedValue),
@@ -108,7 +114,9 @@ namespace Car_sale.Forms
             txtVin.Text = row.Cells["vin"].Value?.ToString() ?? "";
             txtEngineNumber.Text = row.Cells["engine_number"].Value?.ToString() ?? "";
             txtColor.Text = row.Cells["color"].Value?.ToString() ?? "";
-            txtStatus.Text = row.Cells["vehicle_status"].Value?.ToString() ?? "";
+            string status = row.Cells["vehicle_status"].Value?.ToString()?.Trim();
+            txtStatus.SelectedIndex = string.Equals(status, "Available", StringComparison.OrdinalIgnoreCase) ? 0 :
+                string.Equals(status, "Unavailable", StringComparison.OrdinalIgnoreCase) ? 1 : -1;
 
             if (row.Cells["purchase_price"].Value != null && row.Cells["purchase_price"].Value != DBNull.Value)
             {

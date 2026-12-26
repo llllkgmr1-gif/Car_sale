@@ -15,7 +15,7 @@ namespace Car_sale.Forms
         private readonly CustomerService CustomerService = new CustomerService();
         private readonly OrderService OrderService = new OrderService();
         private readonly StoreService StoreService = new StoreService();
-        private readonly BrandService BrandService = new BrandService();
+        private readonly OrderCatalogService catalog = new OrderCatalogService();
 
         private bool isLoadingCustomers = false;
         private bool isLoadingStores = false;
@@ -29,10 +29,31 @@ namespace Car_sale.Forms
         public OrderForm()
         {
             InitializeComponent();
-            this.Load += OrderForm_Load;
             rdbExitCustomer.CheckedChanged += CustomerMode_CheckedChanged;
             rdbNewCustomer.CheckedChanged += CustomerMode_CheckedChanged;
             cboSelectCustomer.SelectedIndexChanged += cboSelectCustomer_SelectedIndexChanged;
+            ConfigureCart();
+            AutoScroll = true;
+            AutoScrollMinSize = new Size(1304, 862);
+            btnRemove.Click += RemoveCartRow;
+            btnClearAll.Click += ClearCart;
+            btnSaveOrder.Click += SaveOrder_Click;
+            cboOrderStatus.DropDownStyle = ComboBoxStyle.DropDownList;
+            cboOrderStatus.SelectedIndex = 0;
+            nudDiscount.ValueChanged += (sender, e) => UpdateCartTotals();
+        }
+
+        private void ConfigureCart()
+        {
+            dgvCat.ReadOnly = true;
+            dgvCat.MultiSelect = false;
+            dgvCat.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            dgvCat.Columns.Clear();
+            foreach (string name in new[] { "Product", "VIN", "Engine Number", "Color", "Purchase Price", "VehicleId" })
+                dgvCat.Columns.Add(name, name);
+            dgvCat.Columns["VehicleId"].Visible = false;
+            foreach (FlowLayoutPanel panel in new[] { flpBrand, flpCategory, flpProduct, flpVehicle })
+                panel.AutoScroll = true;
         }
 
         private void OrderForm_Load(object sender, EventArgs e)
@@ -182,77 +203,218 @@ namespace Car_sale.Forms
 
         private void cboStore_SelectedIndexChanged(object sender, EventArgs e)
         {
-            if (isLoadingStores || isLoadingStaff || cboStore.SelectedValue == null) return;
-
-            if (cboStore.SelectedValue is int storeId)
-            {
-                selectedStoreId = storeId;
-            }
-            else if (!int.TryParse(cboStore.SelectedValue.ToString(), out selectedStoreId))
-            {
-                return;
-            }
-
+            if (isLoadingStores || isLoadingStaff) return;
+            selectedStoreId = 0;
             selectedBrandId = 0;
             selectedCategoryId = 0;
             selectedProductId = 0;
+            flpBrand.Controls.Clear();
             flpCategory.Controls.Clear();
             flpProduct.Controls.Clear();
             flpVehicle.Controls.Clear();
-
-            LoadBrand(BrandService);
+            if (cboStore.SelectedIndex < 0 || cboStore.SelectedValue == null ||
+                !int.TryParse(cboStore.SelectedValue.ToString(), out selectedStoreId)) return;
+            RunCatalog(() =>
+            {
+                foreach (Brand brand in catalog.GetBrands(selectedStoreId))
+                    AddChoice(flpBrand, brand.brand_name, brand.brand_id, BrandButton_Click);
+            });
         }
 
-        private void LoadBrand(BrandService brandService)
+        private void RunCatalog(Action action)
         {
-            flpBrand.Controls.Clear();
-            List<Brand> brands = brandService.GetBrandByStore(selectedStoreId);
+            try { action(); }
+            catch (SqlException ex) { MessageBox.Show(ex.Message); }
+        }
 
-            foreach (Brand brand in brands)
-            {
-                Button btnBrand = new Button
-                {
-                    Text = brand.brand_name,
-                    Tag = brand,
-                    Width = 100,
-                    Height = 34,
-                    Margin = new Padding(4)
-                };
-                btnBrand.Click += BrandButton_Click;
-                flpBrand.Controls.Add(btnBrand);
-            }
+        private static void AddChoice(FlowLayoutPanel panel, string text, int id, EventHandler click)
+        {
+            Button button = new Button { Text = text, Tag = id, Width = 100, Height = 34 };
+            button.Click += click;
+            panel.Controls.Add(button);
         }
 
         private void BrandButton_Click(object sender, EventArgs e)
         {
-            if (sender is Button btn && btn.Tag is Brand brand)
-            {
-                selectedBrandId = brand.brand_id; // adjust property name if your Brand model uses BrandId
-                selectedCategoryId = 0;
-                selectedProductId = 0;
-                flpProduct.Controls.Clear();
-                flpVehicle.Controls.Clear();
-                LoadCategory();
-            }
-        }
-        
-
-        private void LoadCategory()
-        {
+            selectedBrandId = (int)((Button)sender).Tag;
+            selectedCategoryId = selectedProductId = 0;
             flpCategory.Controls.Clear();
-            // TODO: wire your CategoryService method once you share the screenshot/method name
-        }
-
-        private void LoadProduct()
-        {
             flpProduct.Controls.Clear();
-            // TODO: wire your ProductService method once you share the screenshot/method name
+            flpVehicle.Controls.Clear();
+            RunCatalog(() =>
+            {
+                foreach (Car_sale.Model.Category category in catalog.GetCategories(selectedStoreId, selectedBrandId))
+                    AddChoice(flpCategory, category.CategoryName, category.CategoryId, CategoryButton_Click);
+            });
         }
 
-        private void LoadVehicle()
+        private void CategoryButton_Click(object sender, EventArgs e)
         {
+            selectedCategoryId = (int)((Button)sender).Tag;
+            selectedProductId = 0;
+            flpProduct.Controls.Clear();
             flpVehicle.Controls.Clear();
-            // TODO: wire your VehicleService method once you share the screenshot/method name
+            RunCatalog(() =>
+            {
+                foreach (Car_sale.Forms.Model.Product product in catalog.GetProducts(selectedStoreId, selectedBrandId, selectedCategoryId))
+                    AddChoice(flpProduct, product.ProductName, product.ProductID, ProductButton_Click);
+            });
+        }
+
+        private void ProductButton_Click(object sender, EventArgs e)
+        {
+            selectedProductId = (int)((Button)sender).Tag;
+            flpVehicle.Controls.Clear();
+            RunCatalog(() =>
+            {
+                List<Vehicle> vehicles = catalog.GetVehicles(selectedStoreId, selectedProductId);
+                if (vehicles.Count == 0)
+                {
+                    flpVehicle.Controls.Add(new Label
+                    {
+                        AutoSize = true,
+                        Text = "No available vehicles for this store and product. Check the vehicle's store and status."
+                    });
+                    return;
+                }
+                foreach (Vehicle vehicle in vehicles)
+                {
+                    Button button = new Button
+                    {
+                        Text = "Product: " + vehicle.ProductName + "\nVIN: " + vehicle.Vin +
+                            "\nEngine: " + vehicle.EngineNumber + "\nColor: " + vehicle.Color +
+                            "\nPurchase Price: " + vehicle.PurchasePrice,
+                        Tag = vehicle, Width = 190, Height = 150
+                    };
+                    button.Click += VehicleButton_Click;
+                    flpVehicle.Controls.Add(button);
+                }
+            });
+        }
+
+        private void VehicleButton_Click(object sender, EventArgs e)
+        {
+            Vehicle vehicle = (Vehicle)((Button)sender).Tag;
+            foreach (DataGridViewRow row in dgvCat.Rows)
+            {
+                if (!row.IsNewRow && Convert.ToInt32(row.Cells["VehicleId"].Value) == vehicle.VehicleID)
+                {
+                    MessageBox.Show("This vehicle is already in the cart.");
+                    return;
+                }
+            }
+            dgvCat.Rows.Add(vehicle.ProductName, vehicle.Vin, vehicle.EngineNumber,
+                vehicle.Color, vehicle.PurchasePrice, vehicle.VehicleID);
+            dgvCat.ClearSelection();
+            UpdateCartTotals();
+        }
+
+        private void RemoveCartRow(object sender, EventArgs e)
+        {
+            if (dgvCat.SelectedRows.Count == 0)
+            {
+                MessageBox.Show("Please select a row.");
+                return;
+            }
+            dgvCat.Rows.RemoveAt(dgvCat.SelectedRows[0].Index);
+            dgvCat.ClearSelection();
+            UpdateCartTotals();
+        }
+
+        private void ClearCart(object sender, EventArgs e)
+        {
+            if (dgvCat.Rows.Count == 0)
+            {
+                MessageBox.Show("Cart is empty.");
+                return;
+            }
+            dgvCat.Rows.Clear();
+            UpdateCartTotals();
+        }
+
+        private void UpdateCartTotals()
+        {
+            decimal subtotal = 0;
+            foreach (DataGridViewRow row in dgvCat.Rows)
+                if (!row.IsNewRow && row.Cells["Purchase Price"].Value != null)
+                    subtotal += Convert.ToDecimal(row.Cells["Purchase Price"].Value);
+            label18.Text = subtotal.ToString("N2");
+            label19.Text = (subtotal * (1 - nudDiscount.Value / 100)).ToString("N2");
+        }
+
+        private void SaveOrder_Click(object sender, EventArgs e)
+        {
+            if (cboStore.SelectedIndex < 0 || cboStore.SelectedValue == null ||
+                cboOrderStaff.SelectedIndex < 0 || cboOrderStaff.SelectedValue == null ||
+                cboOrderStatus.SelectedItem == null)
+            {
+                MessageBox.Show("Select a store, staff member and order status.");
+                return;
+            }
+            if (dgvCat.Rows.Count == 0)
+            {
+                MessageBox.Show("Cart is empty.");
+                return;
+            }
+
+            Customer customer = null;
+            int customerId = 0;
+            if (rdbNewCustomer.Checked)
+            {
+                if (string.IsNullOrWhiteSpace(txtFirstName.Text) || string.IsNullOrWhiteSpace(txtLastName.Text))
+                {
+                    MessageBox.Show("Enter the customer's first and last name.");
+                    return;
+                }
+                customer = new Customer
+                {
+                    FirstName = txtFirstName.Text.Trim(), LastName = txtLastName.Text.Trim(),
+                    Phone = textPhone.Text.Trim(), Email = textEmail.Text.Trim(), City = textCity.Text.Trim()
+                };
+            }
+            else
+            {
+                if (cboSelectCustomer.SelectedIndex < 0 || cboSelectCustomer.SelectedValue == null)
+                {
+                    MessageBox.Show("Select a customer.");
+                    return;
+                }
+                customerId = Convert.ToInt32(cboSelectCustomer.SelectedValue);
+            }
+
+            try
+            {
+                var order = new Car_sale.Forms.Model.Order
+                {
+                    CustomerId = customerId, StoreId = Convert.ToInt32(cboStore.SelectedValue),
+                    StaffId = Convert.ToInt32(cboOrderStaff.SelectedValue),
+                    OrderStatus = cboOrderStatus.SelectedItem.ToString(), OrderDate = dtpOrderDate.Value.Date
+                };
+                var items = new List<OrderItem>();
+                foreach (DataGridViewRow row in dgvCat.Rows)
+                {
+                    items.Add(new OrderItem
+                    {
+                        VehicleId = Convert.ToInt32(row.Cells["VehicleId"].Value),
+                        ListPrice = Convert.ToDecimal(row.Cells["Purchase Price"].Value),
+                        quantity = 1, discount = nudDiscount.Value
+                    });
+                }
+                int orderId = OrderService.SaveOrder(order, customer, items);
+                MessageBox.Show("Save Order Success: " + orderId, "Confirm Success",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                dgvCat.Rows.Clear();
+                flpVehicle.Controls.Clear();
+                UpdateCartTotals();
+                if (customer != null) loadCustomer();
+                rdbExitCustomer.Checked = true;
+                cboStore.SelectedIndex = -1;
+                cboOrderStaff.SelectedIndex = -1;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Could not save order: " + ex.Message);
+            }
         }
     }
 }

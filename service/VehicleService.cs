@@ -8,6 +8,16 @@ namespace Car_sale.service
 {
     public class VehicleService
     {
+        public void MarkSold(SqlConnection connection, SqlTransaction transaction, int vehicleId, int storeId)
+        {
+            using (SqlCommand command = new SqlCommand("production.Vehicle_UpdateStatus", connection, transaction))
+            {
+                command.CommandType = CommandType.StoredProcedure;
+                command.Parameters.Add("@vehicle_id", SqlDbType.Int).Value = vehicleId;
+                command.Parameters.Add("@store_id", SqlDbType.Int).Value = storeId;
+                command.ExecuteNonQuery();
+            }
+        }
         private const string ConnectionString = @"Server=localhost;Database=CarSale;Trusted_Connection=True;";
 
         public DataTable GetProductsLookup()
